@@ -1,78 +1,81 @@
-# n8n (local) + Hugging Face — Step‑by‑Step Guide
+# n8n (local) + Hugging Face + Squarespace — Complete Step‑by‑Step Guide
 
-**Goal:** Install n8n locally (free, self‑hosted) and connect it to the Hugging Face Inference API. This guide starts from 0 and marks anything that is **not free**.
-
----
-
-## Quick summary (one‑line)
-
-Run n8n locally (Docker recommended), create a Hugging Face account and token, then call HF models from an n8n HTTP Request node.
+**Goal:** From zero, install n8n locally (free Community Edition), create a Hugging Face account and token, and connect your Squarespace site (forms or webhooks) to n8n. Every step, exact commands, and troubleshooting notes included. Nothing paid unless explicitly marked.
 
 ---
 
-## What is free vs not free
+## Quick overview
 
-* ✅ **n8n Community Edition (self‑hosted): FREE** — you host it yourself (no charge from n8n project). You may pay for your own server or electricity if you host on a cloud VM.
-* ⚠️ **n8n Cloud (hosted by n8n): NOT FREE** — paid plans for hosted convenience.
-* ✅ **Hugging Face account & many open‑source models: FREE** — you can use many open-source models without cost.
-* ⚠️ **Hugging Face Inference paid models / high‑rate paid tiers:** Some hosted model endpoints or high volume usage may require payment. I will flag where costs might appear.
-
----
-
-## Prerequisites (local machine)
-
-* Desktop or laptop running **Linux, macOS, or Windows (WSL recommended)**
-* Docker and Docker Compose (recommended) OR Node.js + npm (alternative)
-* A modern web browser (Chrome/Firefox)
-* Basic command line knowledge
+1. Install Docker & Docker Compose (free).
+2. Run n8n locally using Docker Compose (free).
+3. Create a Hugging Face account and generate an access token (free).
+4. Create a simple n8n workflow that calls Hugging Face (free for open models).
+5. Connect Squarespace to n8n using either: (A) Squarespace Webhooks API (recommended for production) or (B) Simple form-to-webhook JavaScript (quick, works on most sites).
 
 ---
 
-## Recommended approach
+## What is FREE vs NOT FREE (short)
 
-**Use Docker Compose** to run n8n locally. This keeps data persistent and is easy to tear down.
+* ✅ n8n Community Edition (self‑hosted) — **FREE**.
+* ✅ Hugging Face account & many open-source models — **FREE** (some hosted/commercial models or high volume usage may require payment).
+* ✅ Squarespace website — **NOT FREE** if you already run a Squarespace site (Squarespace is a paid website host). However, the steps below let you connect an existing Squarespace site to n8n at no extra cost beyond your Squarespace subscription.
+
+> I will mark any step that may require payment with **(NOT FREE)** clearly.
 
 ---
 
-## 1) Install Docker & Docker Compose
+## Prerequisites (what you need on your machine)
 
-(If you already have Docker, skip this). Use official docs for your OS.
+* A computer (Windows, macOS, or Linux). For Windows, WSL2 is recommended.
+* Docker & Docker Compose installed.
+* A web browser.
+* Your Squarespace site login (if you have one) to create webhooks or edit form code.
 
-**Linux (Ubuntu example)**
+---
+
+# PART A — Install Docker & Docker Compose
+
+### Linux (Ubuntu example)
 
 ```bash
-# install prerequisites
 sudo apt update
 sudo apt install -y ca-certificates curl gnupg lsb-release
 
-# add Docker GPG key and repo
+# Add Docker's official GPG key and repository
 curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmour -o /usr/share/keyrings/docker-archive-keyring.gpg
 
-echo \"deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable\" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
 
 sudo apt update
 sudo apt install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
 
-# give your user permission to run docker without sudo (log out/in required)
+# Allow current user to run docker (log out/in required)
 sudo usermod -aG docker $USER
 ```
 
-**Windows / macOS**: Install Docker Desktop from Docker's website.
+### macOS / Windows
+
+* Install Docker Desktop from Docker's website and follow the installer. On Windows, enable WSL2 if prompted.
+
+**Verify installation**
+
+```bash
+docker --version
+docker compose version
+```
+
+Troubleshooting: if `docker` command not found, re-open terminal or restart system after install. On Linux, ensure you logged out and back in to apply `usermod -aG docker`.
 
 ---
 
-## 2) Create a folder for n8n
+# PART B — Create project folder & Docker Compose for n8n
 
 ```bash
 mkdir ~/n8n-local
 cd ~/n8n-local
 ```
 
----
-
-## 3) Create `docker-compose.yml` (recommended)
-
-Create a file named `docker-compose.yml` with this content:
+Create `docker-compose.yml` with this content:
 
 ```yaml
 version: '3.8'
@@ -81,7 +84,7 @@ services:
     image: n8nio/n8n:latest
     restart: unless-stopped
     ports:
-      - "5678:5678" # n8n UI
+      - "5678:5678"
     environment:
       - N8N_BASIC_AUTH_ACTIVE=true
       - N8N_BASIC_AUTH_USER=admin
@@ -89,50 +92,42 @@ services:
       - N8N_HOST=localhost
       - N8N_PORT=5678
       - GENERIC_TIMEZONE=Etc/UTC
-      # Optional: set persistent DB and user settings
       - DB_TYPE=sqlite
-      - DB_SQLITE_VACUUM_ON_STARTUP=true
     volumes:
       - ./n8n_data:/home/node/.n8n
 ```
 
-**Notes:**
+Notes:
 
-* `N8N_BASIC_AUTH_*` enables a simple username/password for the web UI. Change `changeme` to a strong password.
-* The `./n8n_data` folder keeps your workflows and credentials persistent.
+* Change `N8N_BASIC_AUTH_PASSWORD` to a strong password before exposing n8n beyond localhost.
+* `./n8n_data` stores workflows and credentials persistently.
 
----
-
-## 4) Start n8n
-
-From the folder where `docker-compose.yml` is:
+Start n8n:
 
 ```bash
 docker compose up -d
 ```
 
-Open `http://localhost:5678` in your browser. Log in with the user `admin` and your `changeme` password (change it!).
+Open in browser: `http://localhost:5678` — log in with `admin` / `changeme` (change password immediately inside the UI).
 
-If you prefer to run without Docker, see the *Alternative (npm)* section at the end.
+Troubleshooting:
 
----
-
-## 5) Create a Hugging Face account & token (free)
-
-1. Go to [https://huggingface.co](https://huggingface.co) and sign up (free).
-2. Click your profile → Settings → Access Tokens.
-3. Create a new token with `Read` or `Read/Write` scope and **copy** it.
-
-> ⚠️ This token is your secret — do not publish it. Treat it like a password.
+* If `docker compose up` fails with image pull errors, ensure your Docker is logged in or network is ok. Run `docker pull n8nio/n8n:latest` to check.
+* Permission errors when binding ports on Linux: avoid running other services on port 5678.
 
 ---
 
-## 6) Test the Hugging Face Inference API (quick test)
+# PART C — Create Hugging Face account & token (free)
 
-From your terminal, replace `HF_TOKEN` with the token you created.
+1. Go to [https://huggingface.co](https://huggingface.co) and sign up.
+2. In the top-right, open your profile → Settings → Access Tokens.
+3. Click **New token**, choose a name and `read` role, click **Create**.
+4. Copy the token (starts with `hf_...`) — treat it like a secret.
+
+Quick test from terminal (replace `HF_TOKEN`):
 
 ```bash
-HF_TOKEN="hf_yourtokenhere"
+HF_TOKEN="hf_yourtoken"
 curl -X POST \
   -H "Authorization: Bearer $HF_TOKEN" \
   -H "Content-Type: application/json" \
@@ -140,179 +135,155 @@ curl -X POST \
   https://api-inference.huggingface.co/models/gpt2
 ```
 
-Expected: you'll receive JSON with generated text (model dependent). If you get `RATE_LIMITED` or `PAYMENT_REQUIRED`, that model or tier may be limited.
-
-**Notes about cost**: many open-source models are free to call with some rate limits. For higher throughput or some commercial models, HF may require billing. If you see errors mentioning payment, switch to a free model (e.g., `gpt2`, `distilbert`, or other smaller open models) or run locally (advanced).
+If you get valid JSON, your token works. If you see `401`, re-check token. If `PAYMENT_REQUIRED`, switch to another free model (e.g., `gpt2` or `distilbert`).
 
 ---
 
-## 7) Configure n8n to call Hugging Face (create a workflow)
+# PART D — Create your first n8n workflow that calls Hugging Face
 
-Follow these steps inside n8n UI.
+### 1) Create new workflow in n8n
 
-### a) Open n8n UI
+* `New workflow` → name it `HF Test`.
 
-`http://localhost:5678` → log in.
+### 2) Add `Manual Trigger` node
 
-### b) Create a new workflow
+* Drag `Manual Trigger` onto the canvas (for local testing).
 
-Click **New workflow**.
+### 3) Add `HTTP Request` node → call HF Inference
 
-### c) Add a **Manual Trigger** node
+* Method: `POST`
+* URL: `https://api-inference.huggingface.co/models/gpt2` (replace with desired model)
+* Response Format: `JSON`
 
-Search for "Manual Trigger" and add it to the canvas. It lets you run the workflow for testing.
+**Headers:**
 
-### d) Add an **HTTP Request** node
+* `Authorization` : `Bearer hf_yourtoken`
+* `Content-Type` : `application/json`
 
-Search for "HTTP Request" and connect the Manual Trigger → HTTP Request.
-
-Configure the HTTP Request node as follows:
-
-* **HTTP Method:** `POST`
-* **URL:** `https://api-inference.huggingface.co/models/gpt2` (replace model if you'd like)
-* **Authentication:** leave blank (we'll use headers)
-* **Response Format:** `JSON`
-
-Under **Headers** (key → value):
-
-* `Authorization` → `Bearer YOUR_HF_TOKEN`
-* `Content-Type` → `application/json`
-
-Under **Body Parameters** → switch to **Raw Body** (JSON) and paste:
+**Body → Raw Body (JSON)**
 
 ```json
-{
-  "inputs": "{{ $json["text"] || "Write a short motivational quote." }}"
-}
+{ "inputs": "{{ $json["prompt"] || "Write a short motivational quote." }}" }
 ```
 
-Explanation: this uses n8n expression to read a `text` field from the input if provided; otherwise it uses the default prompt.
+Connect Manual Trigger → HTTP Request. Click **Execute Workflow**.
 
-If you prefer to hardcode a prompt, use:
+### 4) Add a `Set` node to extract result
 
-```json
-{
-  "inputs": "Summarize: The quick brown fox jumps over the lazy dog."
-}
-```
+* Create field `text` with value `{{ $json["body"][0]["generated_text"] || $json["body"] }} ` — adjust based on model response shape.
 
-### e) Add a **Set** or **Respond to Webhook** node (optional)
+Execute and inspect nodes. If you see the generated text, success!
 
-If you want to display the output in the UI, add a **Set** node to parse the HTTP response. For example, create a field `result` and set the value to `{{ $json["body"][0]["generated_text"] }}` (the exact path depends on the model's response shape).
+Troubleshooting:
 
-### f) Execute the workflow
-
-Save and click **Execute Workflow**. Inspect the output in the nodes. You should see the model's result.
+* If `401`, token or header format is wrong.
+* If response empty or different JSON shape, inspect raw response under HTTP Request node's output and adapt extraction path.
+* If `RATE_LIMITED` or `PAYMENT_REQUIRED`, choose a smaller open model or lower request frequency.
 
 ---
 
-## 8) Example: Simple workflow to use as a template
+# PART E — Connect Squarespace to n8n
 
-1. Manual Trigger
-2. HTTP Request to HF inference
-3. Set node to extract text
-4. Respond to Webhook (if exposing as an API)
+You have two practical ways to connect Squarespace forms or events to n8n:
 
-You can export workflows from the n8n UI (`Workflow → Export`) so you can save them.
+## Option 1 — Use Squarespace Webhooks Subscriptions API (recommended for stable integrations)
+
+This method registers a webhook endpoint on Squarespace that will POST JSON to your n8n webhook when events (orders, form submissions, etc.) happen.
+
+High-level steps:
+
+1. In n8n, create a **Webhook** node and set it to `POST` and copy the webhook URL (looks like `http://localhost:5678/webhook/xyz`).
+2. If your n8n is running on `localhost` only and your Squarespace site needs to reach it from the public internet, expose n8n temporarily using `ngrok` (free tier allows temporary tunnels). Example: `ngrok http 5678` → will give you a public `https://xxxx.ngrok.io` URL. **(ngrok free tier available; ngrok also has paid plans if needed — NOT FREE for paid features)**
+3. Use Squarespace Webhook Subscriptions API to register the webhook pointing to `https://xxxx.ngrok.io/webhook/xyz` and choose the event types you want. Alternatively, use the Squarespace Developer API to create webhooks.
+4. When a form is submitted or an order is placed, Squarespace will POST to your n8n webhook.
+
+Notes & troubleshooting:
+
+* Squarespace webhook requests include `Squarespace-Signature` header (HMAC-SHA256). Use the signature to verify requests in n8n if needed.
+* If Squarespace cannot reach your endpoint, make sure `ngrok` is running and that you used the correct `https` URL.
+* If your site is public and n8n is on a public server with HTTPS, you can register the webhook directly without ngrok.
+
+## Option 2 — Quick: Submit a Squarespace Form to an n8n Webhook (JS snippet)
+
+If you just want to forward form submissions and don't want to use the API, you can add custom code to the Squarespace form (or inject a small JS snippet) to POST form data to your n8n webhook URL. This is faster for testing but less robust.
+
+Steps:
+
+1. Create a Webhook node in n8n; copy its public webhook URL (use ngrok as above if on localhost).
+2. Edit your Squarespace site's Code Injection or page-specific Code block and add a small script to send a `fetch()` POST to the webhook when the form is submitted.
+3. Test the form and confirm n8n receives the submission.
+
+Caveat: some Squarespace plans or templates limit code injection capabilities. If you cannot add custom JS, use Option 1 or use the Forms storage settings to push to Google Sheets and let n8n poll the sheet (slower but works).
+
+Helpful flows already made: n8n has prebuilt workflow examples for syncing Squarespace newsletter signups to Google Sheets — use those as templates.
 
 ---
 
-## 9) Adding Hugging Face token securely into n8n
+# PART F — Securely storing credentials in n8n (best practice)
 
-Don't paste the token into node headers in plaintext if you plan to share workflows. Use n8n **Credentials**:
+Don't hardcode tokens in nodes. Use n8n **Credentials**:
 
-1. In the top-right menu, go to **Credentials**.
-2. Create a new credential type "HTTP Header Auth" (or use a generic *API Key* credential).
-3. Save the token there and use credentials inside your HTTP Request node.
+1. In n8n UI, open **Credentials** → **New Credential** → choose `HTTP Header Auth` or `API Key` type.
+2. Store your Hugging Face token there and reference the credential in the HTTP Request node.
 
-(If you self-host and your computer is private, using environment variables is also fine.)
-
----
-
-## 10) Troubleshooting tips
-
-* **No response / connection errors:** Ensure Docker container is running: `docker ps`. Check logs: `docker compose logs -f`.
-* **401 Unauthorized:** Check your HF token and header format: `Authorization: Bearer <token>`.
-* **RATE_LIMITED / PAYMENT_REQUIRED:** Try a different / smaller model or check HF account billing.
-* **Model returns unexpected JSON:** Different models return different response shapes. Inspect raw response and adjust extraction expressions.
+If you're self-hosting and want to keep secrets out of the UI, use environment variables and read them in n8n by using expressions that access `process.env` via a simple Function node or set them in the Docker Compose environment.
 
 ---
 
-## 11) Useful commands (stop/start/remove)
+# PART G — Common errors & how to fix them
+
+**1) Docker compose fails with `permission denied`**
+
+* Fix: Ensure your user is in the `docker` group or run with `sudo`. Re-login after adding to the `docker` group.
+
+**2) n8n won't start / container keeps restarting**
+
+* Fix: `docker compose logs -f` to inspect errors. Common causes: port conflict, missing volumes permissions, or incorrect environment variables.
+
+**3) 401 Unauthorized from Hugging Face**
+
+* Fix: Ensure header `Authorization: Bearer hf_yourtoken` spelled correctly and token is current.
+
+**4) No requests from Squarespace (webhook failures)**
+
+* Fix: If using `ngrok`, confirm it is running and that your webhook URL uses `https`. Also check Squarespace webhook subscription status and any error details in n8n webhook node output.
+
+**5) RATE_LIMITED or PAYMENT_REQUIRED from Hugging Face**
+
+* Fix: Switch to an open-source model with no billing, or reduce request frequency. For production, consider HF paid tiers or hosting a model locally.
+
+**6) CORS or form submission blocked**
+
+* Fix: If you're sending from frontend JS, ensure the `fetch` uses `Content-Type: application/json` and that the endpoint accepts `POST`. Use the Webhook node for raw POSTs.
+
+---
+
+# PART H — Helpful commands & quick reference
 
 ```bash
-# stop
-docker compose down
-
-# start again
+# start
 docker compose up -d
-
 # view logs
 docker compose logs -f
+# stop
+docker compose down
 ```
 
 ---
 
-## Alternative: Run n8n without Docker (Node.js)
+# PART I — Next steps and optional improvements
 
-If you cannot use Docker, install Node.js (v18+ recommended) and run n8n locally. This is less isolated but works.
-
-```bash
-# install n8n globally (optional)
-npm install -g n8n
-
-# run
-export N8N_BASIC_AUTH_ACTIVE=true
-export N8N_BASIC_AUTH_USER=admin
-export N8N_BASIC_AUTH_PASSWORD=changeme
-n8n
-```
-
-This will start n8n on `http://localhost:5678` by default.
+* Add HTTPS & reverse proxy (nginx) if you expose n8n publicly.
+* Move from `sqlite` to Postgres for production usage.
+* Consider using a persistent public endpoint (a cheap VM) when you move from testing to production.
+* Build a production-ready Squarespace → n8n flow that verifies signatures and retries failed deliveries.
 
 ---
 
-## Advanced notes (when you grow)
+If you want, I will now:
 
-* If you need high throughput, consider running models closer to compute (self‑hosted inference, or paid HF inference with billing).
-* You can run some smaller models locally using `transformers` and a local Flask/FastAPI service, then call that from n8n. But that requires a machine with enough RAM/GPU for larger models.
+* (A) Export this guide as a downloadable `.md` file and keep it in the canvas (done).
+* (B) Create a ready-to-import n8n workflow JSON that: Manual Trigger → HTTP Request (Hugging Face) → Set node.
+* (C) Provide the exact JS snippet to paste into Squarespace Code Injection to forward a form to your n8n webhook (with ngrok example).
 
----
-
-## Security & best practices
-
-* Never commit your HF token into source control. Store tokens in n8n Credentials or environment variables.
-* Use HTTPS if you expose n8n to the public.
-* Use a reverse proxy (nginx) + basic auth / OAuth if exposing n8n externally.
-
----
-
-## Example files you can copy
-
-### `docker-compose.yml` (again)
-
-(Already shown above — keep it in your project root.)
-
-### `.env` (optional)
-
-```
-# optional environment variables
-N8N_BASIC_AUTH_ACTIVE=true
-N8N_BASIC_AUTH_USER=admin
-N8N_BASIC_AUTH_PASSWORD=changeme
-```
-
----
-
-## Next steps (pick one)
-
-* (A) I can generate an **n8n workflow JSON** you can import that calls Hugging Face (tell me which model and prompt style).
-* (B) I can walk you through building a **WhatsApp / Telegram bot** using n8n + HF.
-* (C) I can show how to set credentials securely in n8n.
-
-Tell me A, B, or C and I’ll produce the next artifact.
-
----
-
-*End of guide*
-
+Tell me which of A/B/C you want next and I will produce it immediately.
